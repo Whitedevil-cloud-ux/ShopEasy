@@ -1078,3 +1078,11 @@ Deleting an individual Variant has a business rule preventing deletion of the la
 4. **Mongoose Query Signatures & Type Checks:**
    - Reinforced the difference between `findByIdAndUpdate(id, update, options)` (takes an ID directly) and `findOneAndUpdate(filter, update, options)` (takes a filter object).
    - Practiced strict runtime type validation (`!Number.isInteger(value) || value === 0`) to prevent string-coerced numbers or zero-delta requests from slipping past HTTP body parsing.
+
+   ## 2026-11-30 — Shopping Cart Architecture, Subdocuments & Live Pricing
+
+### Key Concepts Learned
+* **Mongoose Subdocument Schemas (`cartItemSchema`):** Defining line items as a dedicated `new mongoose.Schema({...})` instead of a plain inline object instructs Mongoose to generate a unique `_id` per cart row. This enables one-line lookups and deletions using `cart.items.id(itemId)` and `item.deleteOne()`.
+* **Dynamic Read-Time Pricing:** Storing only product/variant references and quantities in the `Cart` collection—and computing `unitPrice`, `itemTotal`, and `subtotal` at read-time via `.populate()`—prevents stale prices when catalog items are updated or deactivated.
+* **ObjectId Validation Safety:** Always validate IDs with `mongoose.Types.ObjectId.isValid(id)` *before* running database queries (`findById` / `findOne`), and avoid invoking `mongoose.Types.ObjectId(id)` without `new` (which throws a `TypeError`).
+* **JWT User ID Resolution:** Standardizing `const userId = req.user.id || req.user._id || req.user.userId` in controllers prevents `undefined` ID errors across different JWT payload/document shapes.

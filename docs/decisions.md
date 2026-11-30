@@ -788,3 +788,14 @@ When an admin deletes a Product, all associated Variants are deleted first, foll
 - **Context:** `deductStock` and `restoreStock` will be invoked inside multi-document Order transactions.
 - **Decision:** Accepted an optional `session` parameter in `deductStock` and `restoreStock` instead of starting internal sessions inside the inventory helpers.
 - **Consequences:** Allows the orchestrating service (`order.service.js`) to wrap order creation/cancellation and multiple item stock mutations inside a single atomic transaction.
+
+## ADR-003: Single-Cart-Per-User with Dynamic Pricing & Subdocument Line Items
+* **Date:** 2026-11-30
+* **Status:** Accepted & Implemented
+* **Context:** Users need a persistent shopping cart supporting both `simple` products and `variable` product variants without duplicating price logic or serving outdated prices.
+* **Decision:**
+  1. Enforce a `1:1` relationship between `User` and `Cart` via `unique: true` on `cartSchema.user`.
+  2. Use a nested `cartItemSchema` so each item receives a distinct subdocument `_id` for `PATCH /api/v1/cart/items/:itemId` and `DELETE /api/v1/cart/items/:itemId`.
+  3. Omit `price` from `Cart`; calculate live `unitPrice` and `subtotal` dynamically in `formatCartResponse()` while filtering out deleted or inactive (`isActive === false`) products/variants.
+  4. Merge duplicate `(product, variant)` additions into the existing cart row and verify total merged quantity against `inventoryService.checkAvailability()`.
+* **Consequences:** Cart reads always reflect current catalog pricing and availability; checkout (`Priority 4`) will snapshot these live prices onto the `Order` document.

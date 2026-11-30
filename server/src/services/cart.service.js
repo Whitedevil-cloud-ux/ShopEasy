@@ -52,7 +52,7 @@ const formatCartResponse = (cart) => {
 
 const getCart = async({ userId }) => {
     if(!mongoose.Types.ObjectId.isValid(userId)) {
-        const error = new Error("Invalid format ID");
+        const error = new Error("Invalid user ID format");
         error.statusCode = 400;
         error.code = "INVALID_FORMAT";
 
@@ -67,7 +67,7 @@ const getCart = async({ userId }) => {
 };
 
 const addItemToCart = async({ userId, productId, variantId, quantity = 1 }) => {
-    if(!mongoose.Types.ObjectId(userId)) {
+    if(!mongoose.Types.ObjectId.isValid(userId)) {
         const error = new Error("Invalid format of User Id");
         error.statusCode = 400;
         error.code = "INVALID_FORMAT_ID";
@@ -83,7 +83,7 @@ const addItemToCart = async({ userId, productId, variantId, quantity = 1 }) => {
         throw error;
     }
 
-    if(!mongoose.Types.ObjectId(productId)) {
+    if(!mongoose.Types.ObjectId.isValid(productId)) {
         const error = new Error("Invalid format of product id");
         error.statusCode = 400;
         error.code = "INVALID_FORMAT_OF_PRODUCT_ID";
@@ -112,7 +112,7 @@ const addItemToCart = async({ userId, productId, variantId, quantity = 1 }) => {
     }
 
     if(product.type === "variable") {
-        if(!mongoose.Types.ObjectId(variantId)) {
+        if(!mongoose.Types.ObjectId.isValid(variantId)) {
             const error = new Error("Invalid format of variant Id");
             error.statusCode = 400;
             error.code = "INVALID_FORMAT_OF_VARIANT_ID";

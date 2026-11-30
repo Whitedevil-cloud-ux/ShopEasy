@@ -854,3 +854,14 @@ Endpoint: `DELETE /api/v1/variants/:variantId`
 - [ ] `models/Cart.js` (One cart per user, live price calculation at read/checkout)
 - [ ] `services/cart.service.js` (Add/merge items, update quantity, remove item, clear cart)
 - [ ] Cart validators, controller, routes, and Postman tests
+
+## Milestone Progress
+
+* [x] **Priority 1:** Authentication, RBAC & Product Catalog (`simple` + `variable` products/variants)
+* [x] **Priority 2:** Atomic Inventory Management (`$inc` + `$gte` concurrency-safe stock checks & adjustments)
+* [x] **Priority 3:** Shopping Cart System (`2026-11-30`)
+  * [x] `models/Cart.js` (`cartItemSchema` + `unique` user index)
+  * [x] `services/cart.service.js` (`getCart`, `addItemToCart`, `updateCartItemQuantity`, `removeCartItem`, `clearCart`, `formatCartResponse`)
+  * [x] `validations/cart.validators.js`, `controllers/cart.controller.js`, `routes/cart.routes.js`
+  * [x] Postman end-to-end verification (7/7 scenarios passing)
+* [ ] **Priority 4:** Orders & Checkout (Transactional stock deduction, price snapshots, order history & cancellation) — *Next*
