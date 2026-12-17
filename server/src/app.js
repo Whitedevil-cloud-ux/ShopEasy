@@ -14,6 +14,7 @@ const productRoutes = require("./routes/product.routes");
 const variantRoutes = require("./routes/variant.routes");
 const inventoryRoutes = require("./routes/inventory.routes");
 const cartRoutes = require("./routes/cart.routes");
+const orderRoutes = require("./routes/order.routes");
 
 const app = express();
 
@@ -35,6 +36,7 @@ app.use("/api/v1/products", productRoutes);
 app.use("/api/v1/variants", variantRoutes);
 app.use("/api/v1/inventory", inventoryRoutes);
 app.use("/api/v1/cart", cartRoutes);
+app.use("/api/v1/orders", orderRoutes);
 
 // 404 middleware
 app.use(notFound);
