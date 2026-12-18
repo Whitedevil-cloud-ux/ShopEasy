@@ -865,3 +865,10 @@ Endpoint: `DELETE /api/v1/variants/:variantId`
   * [x] `validations/cart.validators.js`, `controllers/cart.controller.js`, `routes/cart.routes.js`
   * [x] Postman end-to-end verification (7/7 scenarios passing)
 * [ ] **Priority 4:** Orders & Checkout (Transactional stock deduction, price snapshots, order history & cancellation) — *Next*
+
+* [x] **Priority 4:** Orders & Checkout (`2026-12-18`)
+  * [x] `models/Order.js` (price snapshots, `shippingAddress` subdocument, indexed `user`)
+  * [x] `services/order.service.js` (`placeOrder`, `getUserOrders`, `getOrderById`, `cancelOrder`)
+  * [x] `validations/order.validators.js`, `controllers/order.controller.js`, `routes/order.routes.js`
+  * [x] Integration audit & fixes (`deductStock`/`restoreStock`, `quantity`, `session` propagation)
+  * [x] Verified all 7 test scenarios including atomic rollback & duplicate-cancel prevention

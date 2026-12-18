@@ -1086,3 +1086,18 @@ Deleting an individual Variant has a business rule preventing deletion of the la
 * **Dynamic Read-Time Pricing:** Storing only product/variant references and quantities in the `Cart` collection—and computing `unitPrice`, `itemTotal`, and `subtotal` at read-time via `.populate()`—prevents stale prices when catalog items are updated or deactivated.
 * **ObjectId Validation Safety:** Always validate IDs with `mongoose.Types.ObjectId.isValid(id)` *before* running database queries (`findById` / `findOne`), and avoid invoking `mongoose.Types.ObjectId(id)` without `new` (which throws a `TypeError`).
 * **JWT User ID Resolution:** Standardizing `const userId = req.user.id || req.user._id || req.user.userId` in controllers prevents `undefined` ID errors across different JWT payload/document shapes.
+
+## 2026-12-18 — Transactional Order/Inventory Integration & Rollback Verification
+
+### Bugs Found & Fixed
+* **`order.service.js` calling `adjustStock()` instead of `deductStock()`/`restoreStock()`:** `adjustStock()` did not accept a MongoDB `session`, so writes ran outside the checkout transaction and could not roll back.
+* **Parameter mismatch (`adjustment` vs `quantity`):** `deductStock()` and `restoreStock()` expect positive integer `quantity`, not `adjustment`.
+* **Missing variant availability check:** Added check in `placeOrder()` for missing/inactive variants on `variable` products.
+* **Pagination typo:** Restored missing `page` field in `getUserOrders()`.
+* **Controller typo:** Fixed `userId.troString()` → `userId.toString()` in `cancelOrder()`.
+* **Inventory error message cleanup:** Replaced `"insufficient funds in the stock"` with `"Insufficient stock available"` and standardized error code to `INSUFFICIENT_STOCK`.
+
+### Key Concepts Verified
+* **ACID Atomicity with `session.withTransaction()`:** Verified via Test 6—when item #2 failed with `409 INSUFFICIENT_STOCK`, item #1's stock deduction rolled back (`27 → 27`) and the cart remained intact.
+* **Idempotent Cancellation:** Using `findOneAndUpdate({ _id: orderId, orderStatus: { $in: ["pending", "confirmed"] } }, { $set: { orderStatus: "cancelled" } }, { new: true, session })` prevents duplicate cancellation and double stock restoration.
+* **Soft State Transitions:** Cancelled orders stay in the `orders` collection (`orderStatus: "cancelled"`) for audit trail, receipts, and duplicate-cancel protection.

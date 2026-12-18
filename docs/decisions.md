@@ -799,3 +799,11 @@ When an admin deletes a Product, all associated Variants are deleted first, foll
   3. Omit `price` from `Cart`; calculate live `unitPrice` and `subtotal` dynamically in `formatCartResponse()` while filtering out deleted or inactive (`isActive === false`) products/variants.
   4. Merge duplicate `(product, variant)` additions into the existing cart row and verify total merged quantity against `inventoryService.checkAvailability()`.
 * **Consequences:** Cart reads always reflect current catalog pricing and availability; checkout (`Priority 4`) will snapshot these live prices onto the `Order` document.
+
+## ADR-004: Atomic Checkout & Idempotent Order Cancellation via MongoDB Transactions
+* **Date:** 2026-12-18
+* **Status:** Accepted & Verified
+* **Decision:**
+  1. `order.service.js` must use `inventoryService.deductStock()` and `inventoryService.restoreStock()` with `quantity` and `session` propagation (never `adjustStock()`).
+  2. Cancellation performs a conditional state transition (`orderStatus: { $in: ["pending", "confirmed"] }` → `"cancelled"`) inside the transaction before restoring stock.
+  3. Cancelled orders are retained (never deleted) to preserve audit trail and prevent duplicate cancellations.

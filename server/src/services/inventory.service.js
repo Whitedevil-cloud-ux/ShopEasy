@@ -46,7 +46,7 @@ const deductStock = async({ productId, variantId, quantity, session }) => {
         );
 
         if(!updatedStock) {
-            const error = new Error("There are insufficient funds in the stock");
+            const error = new Error("Insufficient stock available");
             error.statusCode = 409;
             error.code = "INSUFFICIENT_STOCK";
 
@@ -90,7 +90,7 @@ const deductStock = async({ productId, variantId, quantity, session }) => {
         );
 
         if(!updatedStock) {
-            const error = new Error("There are insufficient funds in the stock");
+            const error = new Error("Insufficient stock available");
             error.statusCode = 409;
             error.code = "INSUFFICIENT_STOCK_AVAILABLE";
 

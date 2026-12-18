@@ -86,7 +86,7 @@ const cancelOrder = async(req, res, next) => {
 
         logger.info("Order cancelled successfully", {
             requestId: req.requestId,
-            userId: userId.troString(),
+            userId: userId.toString(),
             orderId: order._id.toString(),
             orderNumber: order.orderNumber,
         });

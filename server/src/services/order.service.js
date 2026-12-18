@@ -53,11 +53,20 @@ const placeOrder = async({ userId, shippingAddress, paymentMethod = "cod" }) => 
                     throw error;
                 }
 
-                // Automatically deduct stock inside the transaction
-                await inventoryService.adjustStock({
+                // <-- CHANGED: added missing variant availability check for variable products
+                if(product.type === "variable" && (!variant.isActive === false)) {
+                    const error = new Error(`A selected variant for "${product.name}" is no longer available`);
+                    error.statusCode = 409;
+                    error.code = "VARIANT_UNAVAILABLE";
+
+                    throw error;
+                }
+
+                // <-- CHANGED: switched from adjustStock({ adjustment: -qty })
+                await inventoryService.deductStock({
                     productId: product._id,
                     variantId: variant ? variant._id : undefined,
-                    adjustment: -item.quantity,
+                    quantity: item.quantity,
                     session,
                 });
 
@@ -135,6 +144,7 @@ const getUserOrders = async ({ userId, page = 1, limit = 10 }) => {
         orders,
         pagination: {
             total, 
+            page, // <-- CHANGED: added missing page field
             limit,
             totalPages: Math.ceil(total/limit),
         },
@@ -185,9 +195,10 @@ const cancelOrder = async ({ orderId, userId, isAdmin = false }) => {
 
     try {
         await session.withTransaction(async () => {
-            const order = await Order.findById(orderId).session(session);
+            // <-- CHANGED: fetch & atomically transition status only if still cancellable
+            const existingOrder = await Order.findById(orderId).session(session);
 
-            if(!order) {
+            if(!existingOrder) {
                 const error = new Error("Order not found");
                 error.statusCode = 404;
                 error.code = "ORDER_NOT_FOUND";
@@ -195,7 +206,7 @@ const cancelOrder = async ({ orderId, userId, isAdmin = false }) => {
                 throw error;
             }
 
-            if(!isAdmin && order.user.toString() !== userId.toString()) {
+            if(!isAdmin && existingOrder.user.toString() !== userId.toString()) {
                 const error = new Error("You do not have permission to cancel this order");
                 error.statusCode = 403;
                 error.code = "FORBIDDEN";
@@ -203,26 +214,37 @@ const cancelOrder = async ({ orderId, userId, isAdmin = false }) => {
                 throw error;
             }
 
-            if(!["pending", "confirmed"].includes(order.orderStatus)) {
-                const error = new Error(`Order cannot be cancelled while status is "${order.orderStatus}"`);
+            const order = await Order.findOneAndUpdate(
+                {
+                    _id: orderId,
+                    orderStatus: { $in: ["pending", "confirmed"] },
+                },
+                {
+                    $set: { orderStatus: "cancelled"},
+                },
+                {
+                    new: true,
+                    session,
+                }
+            );
+
+            if(!order) {
+                const error = new Error(`Order cannot be cancelled while status is "${existingOrder.orderStatus}"`);
                 error.statusCode = 409;
                 error.code = "ORDER_CANNOT_BE_CANCELLED";
 
                 throw error;
             }
 
-            // Atomically restore stock for every line item inside the transaction
+            // <-- CHANGED: switched from adjustStock({ adjustment }) to restoreStock({ quantity, session })
             for(const item of order.items) {
-                await inventoryService.adjustStock({
+                await inventoryService.restoreStock({
                     productId: item.product,
                     variantId: item.variant ? item.variant : undefined,
-                    adjustment: item.quantity,
+                    quantity: item.quantity,
                     session,
                 });
             }
-
-            order.orderStatus = "cancelled";
-            await order.save({ session });
 
             cancelledOrder = order;
         });
