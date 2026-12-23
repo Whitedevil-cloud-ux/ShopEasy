@@ -807,3 +807,14 @@ When an admin deletes a Product, all associated Variants are deleted first, foll
   1. `order.service.js` must use `inventoryService.deductStock()` and `inventoryService.restoreStock()` with `quantity` and `session` propagation (never `adjustStock()`).
   2. Cancellation performs a conditional state transition (`orderStatus: { $in: ["pending", "confirmed"] }` → `"cancelled"`) inside the transaction before restoring stock.
   3. Cancelled orders are retained (never deleted) to preserve audit trail and prevent duplicate cancellations.
+
+  ## ADR-005: Order Lifecycle State Machine & Admin Order Management
+* **Date:** 2026-12-23
+* **Status:** Accepted & Verified
+* **Context:** Admins need to list all orders and progress them through fulfillment without allowing illegal state jumps, concurrent overwrites, or skipped stock restoration.
+* **Decision:**
+  1. Enforce transitions in `order.service.js` via an `ALLOWED_TRANSITIONS` adjacency-list map (`pending → confirmed → shipped → delivered`; `cancelled` allowed only from `pending`/`confirmed`).
+  2. Use optimistic concurrency control (`{ _id: orderId, orderStatus: order.orderStatus }`) with `{ returnDocument: "after" }` in `findOneAndUpdate()`.
+  3. Delegate admin cancellations to `cancelOrder({ isAdmin: true })` so stock restoration always runs inside the existing MongoDB transaction.
+  4. Protect admin endpoints with `verifyRole(["admin"])` and mount `/admin/all` above `/:orderId`.
+* **Consequences:** Prevents invalid state corruption and lost updates while reusing tested cancellation logic.

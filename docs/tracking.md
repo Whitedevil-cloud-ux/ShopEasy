@@ -872,3 +872,14 @@ Endpoint: `DELETE /api/v1/variants/:variantId`
   * [x] `validations/order.validators.js`, `controllers/order.controller.js`, `routes/order.routes.js`
   * [x] Integration audit & fixes (`deductStock`/`restoreStock`, `quantity`, `session` propagation)
   * [x] Verified all 7 test scenarios including atomic rollback & duplicate-cancel prevention
+
+  * [x] **Priority 5:** Admin Order Management (`2026-12-23`)
+  * [x] `ALLOWED_TRANSITIONS` state machine in `order.service.js`
+  * [x] `getAllOrders()` (filterable, paginated, `Promise.all`)
+  * [x] `updateOrderStatus()` (optimistic concurrency + `cancelOrder` reuse)
+  * [x] `express-validator` rules, controller handlers, and RBAC-protected routes (`/admin/all` above `/:orderId`)
+  * [x] Verified all 5 admin test cases (RBAC, filter/pagination, valid transition, invalid transition, admin cancel stock restoration)
+* [ ] **Next Up:**
+  * [ ] MongoDB Compound Indexing (`{ user: 1, createdAt: -1 }`, `{ orderStatus: 1, createdAt: -1 }`) + `.explain("executionStats")`
+  * [ ] Tiered Rate Limiting (`express-rate-limit` for auth, orders, general API)
+  * [ ] Cleanup remaining `{ new: true }` → `{ returnDocument: "after" }` warnings

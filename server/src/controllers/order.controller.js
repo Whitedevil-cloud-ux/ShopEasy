@@ -102,4 +102,57 @@ const cancelOrder = async(req, res, next) => {
     }
 };
 
-module.exports = { placeOrder, getUserOrders, getOrderById, cancelOrder, };
+const getAllOrders = async (req, res, next) => {
+    try {
+        const page = parseInt(req.query.page, 10) || 1;
+        const limit = parseInt(req.query.limit, 10) || 10;
+        const { orderStatus } = req.query;
+
+        const result = await orderService.getAllOrders({
+            page,
+            limit,
+            orderStatus,
+        });
+
+        return res.status(200).json({
+            success: true,
+            statusCode: 200,
+            message: "Orders fetched successfully",
+            data: result,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const updateOrderStatus = async (req, res, next) => {
+    try {
+        const { orderId } = req.params;
+        const { orderStatus: newStatus } = req.body;
+        const adminUserId = req.user.userId || req.userId || req.user._id;
+
+        const updatedOrder = await orderService.updateOrderStatus({
+            orderId,
+            newStatus,
+            adminUserId,
+        });
+
+        logger.info("Order status updated by admin", {
+            requestId: req.requestId,
+            adminUserId: adminUserId.toString(),
+            orderId,
+            newStatus,
+        });
+
+        return res.status(200).json({
+            success: true,
+            statusCode: 200,
+            message: "Order status updated successfully",
+            data: updatedOrder,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+module.exports = { placeOrder, getUserOrders, getOrderById, cancelOrder, getAllOrders, updateOrderStatus };

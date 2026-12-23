@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Cart = require("../models/Cart");
 const Order = require("../models/Order");
 const inventoryService = require("./inventory.service");
+const constants = require("constants");
 
 const generateOrderNumber = () => {
     const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, "");
@@ -254,4 +255,97 @@ const cancelOrder = async ({ orderId, userId, isAdmin = false }) => {
     }
 };
 
-module.exports = { placeOrder, getUserOrders, getOrderById, cancelOrder };
+const getAllOrders = async ({ page = 1, limit = 10, orderStatus }) => {
+    const filter = {};
+
+    if(orderStatus) {
+        filter.orderStatus = orderStatus;
+    }
+
+    const skip = (page - 1) * limit;
+
+    const [orders, total] = await Promise.all([
+        Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+        Order.countDocuments(filter),
+    ]);
+
+    return {
+        orders, 
+        pagination: {
+            total, 
+            page, 
+            limit, 
+            totalPages: Math.ceil(total / limit),
+        },
+    };
+}
+
+const ALLOWED_TRANSITIONS = {
+        pending: ["confirmed", "cancelled"],
+        confirmed: ["shipped", "cancelled"],
+        shipped: ["delivered"],
+        delivered: [],
+        cancelled: [],
+};
+
+const updateOrderStatus = async ({ orderId, newStatus, adminUserId }) => {
+    if(!mongoose.Types.ObjectId.isValid(orderId)) {
+        const error = new Error("Invalid order ID format");
+        error.statusCode = 400;
+        error.code = "INVALID_ORDER_ID";
+
+        throw error;
+    }
+
+    const order = await Order.findById(orderId);
+
+    if(!order) {
+        const error = new Error("Order not found");
+        error.statusCode = 404;
+        error.code = "ORDER_NOT_FOUND";
+
+        throw error;
+    }
+
+    const allowedNext = ALLOWED_TRANSITIONS[order.orderStatus] || [];
+    if(!allowedNext.includes(newStatus)) {
+        const error = new Error(`Cannot transition order from "${order.orderStatus}" to "${newStatus}"`);
+        error.statusCode = 409;
+        error.code = "INVALID_STATUS_TRANSITION";
+        
+        throw error;
+    }
+
+    if(newStatus === "cancelled") {
+        return cancelOrder({ 
+            orderId, 
+            userId: adminUserId, 
+            isAdmin: true 
+        });
+    }
+
+    const updatedOrder = await Order.findOneAndUpdate(
+        {
+            _id: orderId,
+            orderStatus: order.orderStatus,
+        },
+        {
+            $set: { orderStatus: newStatus },
+        },
+        {
+            returnDocument: "after",
+        }
+    );
+
+    if(!updatedOrder) {
+        const error = new Error("Order status was updated concurrently by another request. Please retry.");
+        error.statusCode = 409;
+        error.code = "CONCURRENT_STATUS_CHANGE";
+
+        throw error;
+    }
+
+    return updatedOrder;
+};
+
+module.exports = { placeOrder, getUserOrders, getOrderById, cancelOrder, getAllOrders, updateOrderStatus };

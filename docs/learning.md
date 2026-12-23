@@ -1101,3 +1101,31 @@ Deleting an individual Variant has a business rule preventing deletion of the la
 * **ACID Atomicity with `session.withTransaction()`:** Verified via Test 6—when item #2 failed with `409 INSUFFICIENT_STOCK`, item #1's stock deduction rolled back (`27 → 27`) and the cart remained intact.
 * **Idempotent Cancellation:** Using `findOneAndUpdate({ _id: orderId, orderStatus: { $in: ["pending", "confirmed"] } }, { $set: { orderStatus: "cancelled" } }, { new: true, session })` prevents duplicate cancellation and double stock restoration.
 * **Soft State Transitions:** Cancelled orders stay in the `orders` collection (`orderStatus: "cancelled"`) for audit trail, receipts, and duplicate-cancel protection.
+
+## 2026-12-23 — Admin Order Management & Lifecycle State Machine
+
+### What We Built
+* `GET /api/v1/orders/admin/all` — Admin-only, paginated listing of all orders with optional `orderStatus` filter.
+* `PATCH /api/v1/orders/:orderId/status` — Admin-only endpoint to transition an order's status along a strict lifecycle.
+* `ALLOWED_TRANSITIONS` state machine (`pending → confirmed → shipped → delivered`, with `cancelled` allowed from `pending`/`confirmed`, and `delivered`/`cancelled` as terminal states).
+* Updated validators (`express-validator`), controller handlers, and admin-protected routes.
+
+### Why It Matters (Interview Concepts)
+* **Finite State Machine (FSM) at the Service Layer:** Expressing `ALLOWED_TRANSITIONS` as an adjacency-list map gives $O(1)$ lookup (`ALLOWED_TRANSITIONS[current]?.includes(next)`) and prevents invalid jumps like `confirmed → delivered` or `cancelled → confirmed` regardless of client/UI behavior.
+* **Optimistic Concurrency Control:** Updating with `Order.findOneAndUpdate({ _id: orderId, orderStatus: order.orderStatus }, { $set: { orderStatus: newStatus } }, { returnDocument: "after" })` prevents two admins from silently overwriting each other's concurrent status changes.
+* **Parallel Queries with `Promise.all`:** Running `Order.find()` and `Order.countDocuments()` concurrently in `getAllOrders()` cuts round-trip latency compared to awaiting them sequentially.
+* **DRY Transactional Reuse:** Delegating `newStatus === "cancelled"` to `cancelOrder({ orderId, userId: adminUserId, isAdmin: true })` keeps atomic stock restoration in one single place.
+* **Express Route Ordering:** Static routes (`/admin/all`) must be mounted **before** parameterized routes (`/:orderId`), otherwise Express treats `"admin"` as an `:orderId` param.
+
+### Bugs Found & Fixed
+* **Service layer:** Added missing `orderStatus` parameter, `skip` calculation, `totalPages`, `const` instead of `var`, and `await Promise.all([...])` in `getAllOrders()`; used strict equality (`===`) in `updateOrderStatus()`.
+* **Routes/Validators:** Switched from Joi-style `validateQuery`/`validate(schema)` to the repo's `express-validator` middleware pattern, removed duplicate `authMiddleware` (already applied via `router.use(authMiddleware)`), and moved `/admin/all` above `/:orderId`.
+* **Controller:** Fixed `TypeError: Cannot read properties of undefined (reading 'toString')` in `updateOrderStatus()` caused by reading the wrong property on `req.user` (`req.user._id` was `undefined`).
+* **Test data cleanup:** Cleared the leftover out-of-stock item (`Classic T-Shirt Blue M`, `stock: 0`) from Test 6 before placing a fresh `pending` order.
+
+### Verification Summary (All 5 Passed)
+* **Test 1:** Non-admin blocked from `GET /api/v1/orders/admin/all` (`403 Forbidden`).
+* **Test 2:** Admin listing with `?orderStatus=pending&page=1&limit=10` (`200 OK` + pagination metadata).
+* **Test 3:** Valid transition `pending → confirmed` (`200 OK`).
+* **Test 4:** Invalid transition `confirmed → delivered` blocked (`409 Conflict`, `INVALID_STATUS_TRANSITION`).
+* **Test 5:** Admin cancel `confirmed → cancelled` succeeded (`200 OK`) and restored stock.

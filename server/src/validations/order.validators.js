@@ -62,4 +62,35 @@ const getOrdersQueryValidator = [
         .toInt(),
 ];
 
-module.exports = { placeOrderValidator, orderIdValidator, getOrdersQueryValidator, };
+const ALLOWED_ORDER_STATUSES = [
+    "pending",
+    "confirmed",
+    "shipped",
+    "delivered",
+    "cancelled",
+];
+
+const getAllOrdersQuerySchema = [
+    query("page")
+        .optional()
+        .isInt({ min: 1 })
+        .withMessage("Page must be a positive integer"),
+    query("limit")
+        .optional()
+        .isInt({ min: 1, max: 100 })
+        .withMessage("Limit must be between 1 and 100"),
+    query("orderStatus")
+        .optional()
+        .isIn(ALLOWED_ORDER_STATUSES)
+        .withMessage(`orderStatus must be one of: ${ALLOWED_ORDER_STATUSES.join(", ")}`),
+];
+
+const updateOrderStatusSchema = [
+    body("orderStatus")
+        .notEmpty()
+        .withMessage("orderStatus is required")
+        .isIn(ALLOWED_ORDER_STATUSES)
+        .withMessage(`orderStatus must be one of: ${ALLOWED_ORDER_STATUSES.join(", ")}`),
+];
+
+module.exports = { placeOrderValidator, orderIdValidator, getOrdersQueryValidator, getAllOrdersQuerySchema, updateOrderStatusSchema };
