@@ -224,7 +224,7 @@ const cancelOrder = async ({ orderId, userId, isAdmin = false }) => {
                     $set: { orderStatus: "cancelled"},
                 },
                 {
-                    new: true,
+                    returnDocument: "after",
                     session,
                 }
             );

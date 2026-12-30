@@ -158,7 +158,7 @@ const updateProduct = async({ productId, name, description, price, category }) =
         throw error;
     }
 
-    const newDetails = await Product.findByIdAndUpdate(productId, updateData, { new: true , runValidators: true });
+    const newDetails = await Product.findByIdAndUpdate(productId, updateData, { returnDocument: "after" , runValidators: true });
 
     return newDetails;
 }

@@ -190,7 +190,7 @@ const updateVariant = async({
         variantId, 
         updateData, 
         { 
-            new: true,
+            returnDocument: "after",
             runValidators: true
         }
     );

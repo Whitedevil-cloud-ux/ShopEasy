@@ -42,7 +42,7 @@ const deductStock = async({ productId, variantId, quantity, session }) => {
         const updatedStock = await Product.findOneAndUpdate(
             { _id: productId, stock: { $gte: quantity } },
             { $inc: { stock: -quantity } },
-            { new: true, session }
+            { returnDocument: "after", session }
         );
 
         if(!updatedStock) {
@@ -86,7 +86,7 @@ const deductStock = async({ productId, variantId, quantity, session }) => {
         const updatedStock = await Variant.findOneAndUpdate(
             { _id: variantId, stock: { $gte: quantity } },
             { $inc: { stock: -quantity } },
-            { new: true, session }
+            { returnDocument: "after", session }
         );
 
         if(!updatedStock) {
@@ -140,7 +140,7 @@ const restoreStock = async({ productId, variantId, quantity, session }) => {
         const updatedStock = await Product.findByIdAndUpdate(
             productId,
             { $inc: { stock: quantity } },
-            { new: true, session}
+            { returnDocument: "after", session}
         );
 
         return updatedStock;
@@ -176,7 +176,7 @@ const restoreStock = async({ productId, variantId, quantity, session }) => {
         const updatedStock = await Variant.findByIdAndUpdate(
             variantId,
             { $inc: { stock: quantity }},
-            { new: true, session}
+            { returnDocument: "after", session}
         );
 
         return updatedStock;
@@ -224,7 +224,7 @@ const adjustStock = async({ productId, variantId, quantityChange }) => {
         const updatedStock = await Product.findOneAndUpdate(
             { _id: productId, stock: { $gte: minRequiredStock } },
             { $inc: { stock: quantityChange } },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if(!updatedStock) {
@@ -268,7 +268,7 @@ const adjustStock = async({ productId, variantId, quantityChange }) => {
         const updatedVariant = await Variant.findOneAndUpdate(
             { _id: variantId, stock: { $gte: minRequiredStock } },
             { $inc: { stock: quantityChange } },
-            { new: true } 
+            { returnDocument: "after" } 
         );
 
         if(!updatedVariant) {

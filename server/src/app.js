@@ -3,11 +3,12 @@ const cors = require("cors");
 const helmet = require("helmet");
 
 const apiRoutes = require("./routes");
-const ApiResponse = require("./utils/ApiResponse");
 const notFound = require("./middleware/notFound.middleware");
 const errorHandler = require("./middleware/error.middleware");
 const requestId = require("./middleware/requestId.middleware");
 const requestLogger = require("./middleware/requestLogger.middleware");
+const { generalLimiter, authLimiter } = require("./middleware/rateLimiter.middleware");
+
 const authRoutes = require("./routes/auth.routes");
 const userRoutes = require("./routes/user.routes");
 const productRoutes = require("./routes/product.routes");
@@ -18,6 +19,11 @@ const orderRoutes = require("./routes/order.routes");
 
 const app = express();
 
+// Enable only when deployed behind a trusted reverse proxy (e.g., Nginx, Render, Cloudflare)
+if(process.env.NODE_ENV === "production") {
+    app.set("trust proxy", 1);
+}
+
 // Middlewares
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -27,6 +33,10 @@ app.use(helmet());
 // Request tracking
 app.use(requestId);
 app.use(requestLogger);
+
+// Rate limiting (after request tracking so 429s get logged with requestId)
+app.use("/api/v1", generalLimiter);
+app.use("/api/v1/auth", authLimiter);
 
 // Routes
 app.use("/api/v1", apiRoutes);

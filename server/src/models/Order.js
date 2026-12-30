@@ -96,7 +96,6 @@ const orderSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
             required: true,
-            index: true,
         },
 
         items: {
@@ -153,6 +152,12 @@ const orderSchema = new mongoose.Schema(
     },
     { timestamps: true }
 );
+
+// Supports getUserOrders(): filter by user + sort newest first (ESR rule)
+orderSchema.index({ user: 1, createdAt: -1 });
+
+// Supports Admin getAllOrders(): filter by orderStatus + sort newest first
+orderSchema.index({ orderStatus: 1, createdAt: -1 });
 
 const Order = mongoose.model("Order", orderSchema);
 
