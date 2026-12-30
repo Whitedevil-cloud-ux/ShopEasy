@@ -1129,3 +1129,39 @@ Deleting an individual Variant has a business rule preventing deletion of the la
 * **Test 3:** Valid transition `pending → confirmed` (`200 OK`).
 * **Test 4:** Invalid transition `confirmed → delivered` blocked (`409 Conflict`, `INVALID_STATUS_TRANSITION`).
 * **Test 5:** Admin cancel `confirmed → cancelled` succeeded (`200 OK`) and restored stock.
+
+## 2026-12-30 — MongoDB Indexing, Tiered Rate Limiting & Mongoose Cleanup
+
+### What We Built
+* **MongoDB Indexing (`Order` & `Variant`):**
+  * Added compound indexes `{ user: 1, createdAt: -1 }` and `{ orderStatus: 1, createdAt: -1 }` on `Order`, and dropped the redundant standalone `user_1` index.
+  * Added `{ product: 1 }` on `Variant` to accelerate product-to-variant lookups.
+  * Unified diagnostics in `server/src/scripts/checkIndexes.js` with a read-only default mode and an explicit `--sync` flag for `syncIndexes()`. Fixed `.env` loading via `path.resolve(__dirname, "../../.env")` so the script works from any directory.
+* **Tiered Rate Limiting (`express-rate-limit`):**
+  * Created `server/src/middleware/rateLimiter.middleware.js` with a shared `createLimiter()` helper using `standardHeaders: true`, `legacyHeaders: false`, and `limit` (v7+ syntax), forwarding `429` errors into the global `errorHandler`.
+  * `generalLimiter`: `/api/v1` — `100` req / `15 min`, IP-based (`RATE_LIMIT_EXCEEDED`).
+  * `authLimiter`: `/api/v1/auth` — `10` req / `15 min`, IP-based (`AUTH_RATE_LIMIT_EXCEEDED`).
+  * `orderLimiter`: `POST /api/v1/orders` (mounted after `authMiddleware`, before `placeOrderValidator`) — `5` req / `1 min`, keyed by user ID (`ORDER_RATE_LIMIT_EXCEEDED`).
+  * Added production-only `app.set("trust proxy", 1)` in `src/app.js` (to avoid grouping all users under a proxy IP without opening `X-Forwarded-For` spoofing when directly exposed).
+* **Mongoose Deprecation Cleanup:**
+  * Replaced all 9 `new: true` options with `returnDocument: "after"` across `inventory.service.js` (6), `order.service.js` (1), `product.service.js` (1), and `variant.service.js` (1). Left `learning.md` untouched to preserve historical notes.
+
+### Why It Matters (Interview Concepts)
+* **ESR Rule (Equality → Sort → Range):** Ordering `Order` indexes as `{ user: 1, createdAt: -1 }` and `{ orderStatus: 1, createdAt: -1 }` matches both the equality filter and descending sort, avoiding a blocking in-memory `SORT` stage.
+* **Left-Prefix Rule:** Because `{ user: 1, createdAt: -1 }` starts with `user`, keeping a separate `user_1` index adds unnecessary write and memory overhead. `syncIndexes()` removes obsolete indexes that Mongoose's default dev `autoIndex` does not drop.
+* **Restrained Indexing (Avoiding DML Overhead):** We intentionally skipped `{ product: 1, isActive: 1 }` (`isActive` does not exist on `variantSchema`), `{ product: 1, stock: 1 }` (`stock` is updated on every checkout/cancellation), a multikey `attributes` index, and `{ type: 1, isActive: 1 }` on `Product` until real catalog query/sort patterns justify them.
+* **Per-User vs. Per-IP Rate Limiting:** Keying `orderLimiter` by `req.user` prevents one heavy user on shared Wi-Fi or carrier NAT from blocking other legitimate shoppers behind the same IP.
+* **Scaling Limitation (`MemoryStore`):** Default `express-rate-limit` counters live in process memory, reset on restart, and aren't shared across multiple instances. In a horizontally scaled deployment, swap in a shared store such as Redis (`rate-limit-redis`).
+
+### Before vs. After Benchmark (`checkIndexes.js`)
+| Query | Before | After | Index Used | Docs Examined | Keys Examined |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `Order: getUserOrders` | `SORT` → `FETCH` | `FETCH` → `IXSCAN` | `user_1_createdAt_-1` | `3 → 3` | `3 → 3` |
+| `Order: getAllOrders (cancelled)` | `SORT` → `COLLSCAN` | `FETCH` → `IXSCAN` | `orderStatus_1_createdAt_-1` | `3 → 3` | `0 → 3` |
+| `Order: getAllOrders (pending)` | — | `FETCH` → `IXSCAN` | `orderStatus_1_createdAt_-1` | `0` | `0` |
+| `Variant: findByProduct` | `COLLSCAN` | `FETCH` → `IXSCAN` | `product_1` | `7 → 1` | `0 → 1` |
+
+### Verification Summary
+* `checkIndexes.js` confirmed active `Order` indexes `['_id_', 'orderNumber_1', 'user_1_createdAt_-1', 'orderStatus_1_createdAt_-1']` and `Variant` indexes `['_id_', 'sku_1', 'product_1']`.
+* Verified `orderLimiter` (`RateLimit-Limit: 5`, countdown to `0`, then `429`), `authLimiter`, and `generalLimiter` in Postman.
+* Replaced all 9 `new: true` occurrences in `server/src/services/` with `returnDocument: "after"`.

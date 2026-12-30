@@ -883,3 +883,10 @@ Endpoint: `DELETE /api/v1/variants/:variantId`
   * [ ] MongoDB Compound Indexing (`{ user: 1, createdAt: -1 }`, `{ orderStatus: 1, createdAt: -1 }`) + `.explain("executionStats")`
   * [ ] Tiered Rate Limiting (`express-rate-limit` for auth, orders, general API)
   * [ ] Cleanup remaining `{ new: true }` → `{ returnDocument: "after" }` warnings
+
+  * [x] **Priority 6:** Performance, Security & Cleanup (`2026-12-30`)
+  * [x] MongoDB Compound Indexing on `Order` (`{ user: 1, createdAt: -1 }`, `{ orderStatus: 1, createdAt: -1 }`) + dropped redundant `user_1`
+  * [x] Targeted `Variant` index (`{ product: 1 }`) + skipped speculative indexes on `Variant`/`Product`
+  * [x] Unified `src/scripts/checkIndexes.js` with `--sync` guard and verified `COLLSCAN`/`SORT` → `IXSCAN`
+  * [x] Tiered Rate Limiting (`generalLimiter`, `authLimiter`, `orderLimiter`) via `express-rate-limit`, verified in Postman
+  * [x] Cleanup remaining `{ new: true }` → `{ returnDocument: "after" }` across `inventory`, `order`, `product`, and `variant` services

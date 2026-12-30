@@ -818,3 +818,23 @@ When an admin deletes a Product, all associated Variants are deleted first, foll
   3. Delegate admin cancellations to `cancelOrder({ isAdmin: true })` so stock restoration always runs inside the existing MongoDB transaction.
   4. Protect admin endpoints with `verifyRole(["admin"])` and mount `/admin/all` above `/:orderId`.
 * **Consequences:** Prevents invalid state corruption and lost updates while reusing tested cancellation logic.
+
+## ADR-006: Targeted Indexing Strategy (ESR Rule & DML Trade-Offs)
+* **Date:** 2026-12-30
+* **Status:** Accepted & Verified
+* **Context:** Order listings ran blocking in-memory `SORT` / `COLLSCAN` stages, and variant lookups by product ran `COLLSCAN`. Preemptively indexing every field would add storage and write overhead.
+* **Decision:**
+  1. Add `{ user: 1, createdAt: -1 }` and `{ orderStatus: 1, createdAt: -1 }` on `Order`, removing the redundant standalone `user_1` index via `syncIndexes()`.
+  2. Add `{ product: 1 }` on `Variant` only; skip non-existent fields (`isActive`), hot write fields (`stock`), multikey `attributes`, and unverified `Product` compound indexes.
+  3. Keep `src/scripts/checkIndexes.js` read-only by default and gate `syncIndexes()` behind `--sync` instead of running it on every server boot.
+* **Consequences:** All measured order and variant queries now use `IXSCAN` without in-memory `SORT` while keeping write overhead minimal. Unfiltered admin listing (`GET /api/v1/orders/admin/all` without `orderStatus`) can receive `{ createdAt: -1 }` later if it becomes a hot path.
+
+## ADR-007: Tiered Rate Limiting with User-Keyed Checkout Protection
+* **Date:** 2026-12-30
+* **Status:** Accepted & Verified
+* **Context:** Different endpoints carry different abuse profiles—auth routes face credential stuffing, checkout routes face rapid lock contention, and general APIs need basic scraping/retry-loop protection.
+* **Decision:**
+  1. Implement `generalLimiter` (`100 / 15 min` IP on `/api/v1`), `authLimiter` (`10 / 15 min` IP on `/api/v1/auth`), and `orderLimiter` (`5 / 1 min` per authenticated user on `POST /api/v1/orders`).
+  2. Mount `generalLimiter` and `authLimiter` after `requestId` and `requestLogger` so `429` responses remain traceable in logs, and mount `orderLimiter` after `authMiddleware` and before request validators.
+  3. Enable `trust proxy` only when `NODE_ENV === "production"`.
+* **Consequences:** Protects sensitive routes with consistent JSON `429` responses without throttling shared-IP users during checkout. Horizontal scaling later requires swapping `MemoryStore` for a shared store like Redis.
