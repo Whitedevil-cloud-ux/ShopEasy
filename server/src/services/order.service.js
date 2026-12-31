@@ -2,8 +2,10 @@ const crypto = require("crypto");
 const mongoose = require("mongoose");
 const Cart = require("../models/Cart");
 const Order = require("../models/Order");
+const IdempotencyKey = require("../models/IdempotencyKey");
 const inventoryService = require("./inventory.service");
-const constants = require("constants");
+const logger = require("../utils/logger");
+const { response } = require("../app");
 
 const generateOrderNumber = () => {
     const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, "");
@@ -11,13 +13,85 @@ const generateOrderNumber = () => {
     return `ORD-${datePart}-${randomPart}`;
 };
 
-const placeOrder = async({ userId, shippingAddress, paymentMethod = "cod" }) => {
+// Sort object keys recursively so identical payloads with reordered fields
+const stableStringify = (value) => {
+    if(value === null || typeof value !== "object") {
+        return JSON.stringify(value);
+    }
+    if(Array.isArray(value)) {
+        return `[${value.map(stableStringify).join(",")}]`;
+    }
+    const keys = Object.keys(value)
+        .filter((key) => value[key] !== undefined)
+        .sort();
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}`;
+};
+
+const hashRequestPayload = (payload) => {
+    return crypto.createHash("sha256").update(stableStringify(payload)).digest("hex");
+};
+
+const resolveExistingIdempotencyKey = async ({ userId, idempotencyKey, requestHash }) => {
+    const existing = await IdempotencyKey.findOne({
+        user: userId,
+        key: idempotencyKey,
+    }).lean();
+
+    if (!existing) {
+        const error = new Error("Previous request with this Idempotency-Key was cleared. Please retry.");
+        error.statusCode = 409;
+        error.code = "IDEMPOTENCY_RETRY";
+        throw error;
+    }
+
+    if (existing.requestHash !== requestHash) {
+        const error = new Error("Idempotency-Key has already been used with a different request payload");
+        error.statusCode = 422;
+        error.code = "IDEMPOTENCY_KEY_REUSED";
+        throw error;
+    }
+
+    if (existing.status === "completed") {
+        return {
+            order: existing.responseData,
+            responseStatus: existing.responseStatus || 201,
+            isReplay: true,
+        };
+    }
+
+    const error = new Error("A request with this Idempotency-Key is currently being processed. Please retry shortly.");
+    error.statusCode = 409;
+    error.code = "IDEMPOTENCY_IN_PROGRESS";
+    error.retryAfter = 2;
+    throw error;
+};
+
+const placeOrder = async({ userId, shippingAddress, paymentMethod = "cod", idempotencyKey = null }) => {
     if(!mongoose.Types.ObjectId.isValid(userId)) {
         const error = new Error("Invalid user ID format");
         error.statusCode = 400;
         error.code = "INVALID_USER_ID";
 
         throw error;
+    }
+
+    let keyDoc = null;
+    if (idempotencyKey) {
+        const requestHash = hashRequestPayload({ shippingAddress, paymentMethod });
+
+        try {
+            keyDoc = await IdempotencyKey.create({
+                user: userId,
+                key: idempotencyKey,
+                requestHash,
+                status: "processing",
+            });
+        } catch (error) {
+            if (error.code === 11000) {
+                return resolveExistingIdempotencyKey({ userId, idempotencyKey, requestHash });
+            }
+            throw error;
+        }
     }
 
     const session = await mongoose.startSession();
@@ -55,7 +129,7 @@ const placeOrder = async({ userId, shippingAddress, paymentMethod = "cod" }) => 
                 }
 
                 // <-- CHANGED: added missing variant availability check for variable products
-                if(product.type === "variable" && (!variant.isActive === false)) {
+                if(product.type === "variable" && (!variant || !variant.isActive === false)) {
                     const error = new Error(`A selected variant for "${product.name}" is no longer available`);
                     error.statusCode = 409;
                     error.code = "VARIANT_UNAVAILABLE";
@@ -113,10 +187,52 @@ const placeOrder = async({ userId, shippingAddress, paymentMethod = "cod" }) => 
             cart.items = [];
             await cart.save({ session });
 
+            if(keyDoc) {
+                // Marked completed inside the same transaction so order + key comit atomically
+                const updatedKey = await IdempotencyKey.findOneAndUpdate(
+                    { _id: keyDoc._id, status: "processing" },
+                    {
+                        $set: {
+                            status: "completed",
+                            order: order._id,
+                            responseStatus: 201,
+                            responseData: JSON.parse(JSON.stringify(order)),
+                        },
+                    },
+                    { returnDocument: "after", session }
+                );
+
+                if(!updatedKey) {
+                    const error = new Error("Idempotency record was modified unexpectedly. Please retry");
+                    error.statusCode = 409;
+                    error.code = "IDEMPOTENCY_CONFLICT";
+
+                    throw error;
+                }
+            }
+
             createdOrder = order;
         });
 
-        return createdOrder;
+        return {
+            order: createdOrder,
+            responseStatus: 201,
+            isReplay: false,
+        };
+    }catch(error) {
+        if(keyDoc) {
+            try{
+                // filter by status: "processing" so a committed "completed" record can never be deleted
+                await IdempotencyKey.deleteOne({ _id: keyDoc._id, status: "processing" });
+            }catch(cleanupError) {
+                logger.warn("Failed to release idempotency lock after error", {
+                    idempotencyKey,
+                    userId: userId.toString(),
+                    error: cleanupError.message,
+                });
+            }
+        }
+        throw error;
     }finally { 
         await session.endSession();
     }

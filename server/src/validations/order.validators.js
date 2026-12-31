@@ -1,5 +1,19 @@
-const { body, param, query } = require("express-validator");
+const { body, param, query, header } = require("express-validator");
 const { placeOrder } = require("../services/order.service");
+
+const idempotencyKeyValidator = [
+    header("idempotency-key")
+        .optional()
+        .isString()
+        .withMessage("Idempotency-key must be a string")
+        .trim()
+        .notEmpty()
+        .withMessage("Idempotency-Key header cannot be empty")
+        .isLength({ min: 1, max: 128 })
+        .withMessage("Idempotency-Key must be between 1 and 128 characters")
+        .matches(/^[A-Za-z0-9._:-]+$/)
+        .withMessage("Idempotency-Key may only contain letters, numbers, dots, underscores, colons, and hypens"),
+];
 
 const placeOrderValidator = [
     body("shippingAddress")
@@ -93,4 +107,4 @@ const updateOrderStatusSchema = [
         .withMessage(`orderStatus must be one of: ${ALLOWED_ORDER_STATUSES.join(", ")}`),
 ];
 
-module.exports = { placeOrderValidator, orderIdValidator, getOrdersQueryValidator, getAllOrdersQuerySchema, updateOrderStatusSchema };
+module.exports = { idempotencyKeyValidator, placeOrderValidator, orderIdValidator, getOrdersQueryValidator, getAllOrdersQuerySchema, updateOrderStatusSchema };

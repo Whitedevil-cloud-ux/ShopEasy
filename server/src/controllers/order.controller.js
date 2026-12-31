@@ -5,12 +5,31 @@ const placeOrder = async (req, res, next) => {
     try {
         const userId = req.user.id || req.user._id || req.user.userId;
         const { shippingAddress, paymentMethod } = req.body;
+        const idempotencyKey = req.get("Idempotency-Key")?.trim() || null;
 
-        const order = await orderService.placeOrder({
+        const { order, responseStatus, isReplay } = await orderService.placeOrder({
             userId,
             shippingAddress,
             paymentMethod,
+            idempotencyKey,
         });
+
+        if(isReplay) {
+            res.set("Idempotency-Replayed", "true");
+            logger.info("Order request replayed idempotent"), {
+                requestId: req.requestId,
+                userId: userId.toString(),
+                orderId: order._id.toString(),
+                orderNumber: order.orderNumber,
+            };
+
+            return res.status(responseStatus).json({
+                success: true,
+                statusCode: responseStatus,
+                message: "Order already processed (idempotent replay)",
+                data: order,
+            });
+        }
 
         logger.info("Order placed successfully", {
             requestId: req.requestId,
@@ -19,9 +38,9 @@ const placeOrder = async (req, res, next) => {
             orderNumber: order.orderNumber,
         });
 
-        return res.status(201).json({
+        return res.status(responseStatus).json({
             success: true,
-            statusCode: 201,
+            statusCode: responseStatus,
             message: "Order placed successfully",
             data: order,
         });
