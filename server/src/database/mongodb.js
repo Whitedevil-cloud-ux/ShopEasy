@@ -1,9 +1,14 @@
 const dns = require("dns");
-dns.setServers(["8.8.8.8"]);
+// dns.setServers(["8.8.8.8"]);
 
 const mongoose = require("mongoose");
 const config = require("../config/config");
 const logger = require("../utils/logger");
+
+// Local dev workaround for ISP SRV lookup issues; avoid overriding DNS in production
+if(config.server.environment === "development") {
+    dns.setServers(["8.8.8.8"]);
+}
 
 const connectDB = async() => {
     try{
@@ -23,6 +28,10 @@ const connectDB = async() => {
 };
 
 const disconnectDB = async() => {
+    if (mongoose.connection.readyState === 0) {
+        return;
+    }
+    
     try {
         await mongoose.connection.close();
 

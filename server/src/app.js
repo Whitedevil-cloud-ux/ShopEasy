@@ -2,7 +2,9 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 
+const config = require("./config/config");
 const apiRoutes = require("./routes");
+const healthRoutes = require("./routes/health.routes");
 const notFound = require("./middleware/notFound.middleware");
 const errorHandler = require("./middleware/error.middleware");
 const requestId = require("./middleware/requestId.middleware");
@@ -20,19 +22,24 @@ const orderRoutes = require("./routes/order.routes");
 const app = express();
 
 // Enable only when deployed behind a trusted reverse proxy (e.g., Nginx, Render, Cloudflare)
-if(process.env.NODE_ENV === "production") {
+if(config.server.environment === "production") {
     app.set("trust proxy", 1);
 }
 
-// Middlewares
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(cors());
-app.use(helmet());
-
-// Request tracking
+// Request ID + security headers 
 app.use(requestId);
+app.use(helmet());
+app.use(cors()); // Lock down `origin` via env var when deploying the frontend
+
+// In-built Middlewares or Body Parsers
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ extended: true, limit: "100kb" }));
+
+// Request logging
 app.use(requestLogger);
+
+// Unthrottled health probe (kept above generalLimiter)
+app.use("/health", healthRoutes);
 
 // Rate limiting (after request tracking so 429s get logged with requestId)
 app.use("/api/v1", generalLimiter);
