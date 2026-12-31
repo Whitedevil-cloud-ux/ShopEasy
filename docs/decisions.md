@@ -838,3 +838,9 @@ When an admin deletes a Product, all associated Variants are deleted first, foll
   2. Mount `generalLimiter` and `authLimiter` after `requestId` and `requestLogger` so `429` responses remain traceable in logs, and mount `orderLimiter` after `authMiddleware` and before request validators.
   3. Enable `trust proxy` only when `NODE_ENV === "production"`.
 * **Consequences:** Protects sensitive routes with consistent JSON `429` responses without throttling shared-IP users during checkout. Horizontal scaling later requires swapping `MemoryStore` for a shared store like Redis.
+
+### Order Idempotency Strategy (`2026-12-31`)
+* **Optional header, strict when provided:** Clients may omit `Idempotency-Key`, while sent headers are validated (1–128 chars, restricted charset).
+* **Per-user unique index + 24h TTL:** Scoped by `{ user: 1, key: 1 }` so different users can reuse the same key safely; documents expire automatically via MongoDB TTL.
+* **Canonical payload hashing:** `stableStringify` + SHA-256 ensures reordered JSON keys match while changed values return `422 IDEMPOTENCY_KEY_REUSED`.
+* **Transactional completion (not middleware):** Marking the key `completed` inside `order.service.js`'s `session.withTransaction` keeps stock deduction, order creation, cart clearing, and idempotency state atomic. Failed `"processing"` locks are deleted in `catch` so retries work after fixing the issue.

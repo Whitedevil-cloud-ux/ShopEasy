@@ -890,3 +890,13 @@ Endpoint: `DELETE /api/v1/variants/:variantId`
   * [x] Unified `src/scripts/checkIndexes.js` with `--sync` guard and verified `COLLSCAN`/`SORT` → `IXSCAN`
   * [x] Tiered Rate Limiting (`generalLimiter`, `authLimiter`, `orderLimiter`) via `express-rate-limit`, verified in Postman
   * [x] Cleanup remaining `{ new: true }` → `{ returnDocument: "after" }` across `inventory`, `order`, `product`, and `variant` services
+
+* [x] **Phase 1, Step 1 — Production Hardening (`2026-12-31`)**
+  * [x] Fixed `SIGINT` typo and `server = app.listen(...)` in `index.js`; verified 4-line graceful shutdown
+  * [x] Mounted unthrottled `/health` (`200`/`503`), fixed `ApiResponse.success`, switched `express-rate-limit` to named export, gated DNS override to `development`
+* [x] **Phase 1, Step 2 — Order Idempotency (`2026-12-31`)**
+  * [x] Added `IdempotencyKey` model (`{ user: 1, key: 1 }` unique + 24h TTL) and `idempotencyKeyValidator`
+  * [x] Implemented canonical payload hashing and atomic completion inside `session.withTransaction`
+  * [x] Fixed inverted `variant.isActive` check and field-aware `11000` error handling
+  * [x] Passed all 6 scenarios including concurrent race (`409 IDEMPOTENCY_IN_PROGRESS` + `201`)
+* [ ] **Phase 1, Step 3 — Focused Integration Tests (Next Session)**

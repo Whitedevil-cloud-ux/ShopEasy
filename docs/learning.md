@@ -1165,3 +1165,8 @@ Deleting an individual Variant has a business rule preventing deletion of the la
 * `checkIndexes.js` confirmed active `Order` indexes `['_id_', 'orderNumber_1', 'user_1_createdAt_-1', 'orderStatus_1_createdAt_-1']` and `Variant` indexes `['_id_', 'sku_1', 'product_1']`.
 * Verified `orderLimiter` (`RateLimit-Limit: 5`, countdown to `0`, then `429`), `authLimiter`, and `generalLimiter` in Postman.
 * Replaced all 9 `new: true` occurrences in `server/src/services/` with `returnDocument: "after"`.
+
+### Graceful Shutdown & Transactional Idempotency
+* Debugged silent exits on `Ctrl+C` (`"SIGNINT"` typo) and skipped `HTTP server closed` logs (unassigned `server` reference in `startServer()`).
+* Learned why completing idempotency records inside the DB transaction avoids the crash gap of monkey-patching `res.json()` in middleware.
+* Saw atomic duplicate-key protection (`11000`) work under real concurrency: one request won the lock (`201`) while the simultaneous request received `409 IDEMPOTENCY_IN_PROGRESS` with `Retry-After: 2`.
